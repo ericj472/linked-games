@@ -1,11 +1,10 @@
-// Link Games - navegacion, tema, compartir, historial
+// Link Games - nav, tema, share sheet, historial, animaciones
 (function () {
   var body = document.body;
   var toggle = document.querySelector('[data-toggle-nav]');
   var KEY_THEME = 'lg-theme';
   var KEY_RECENT = 'lg-recent';
   var KEY_PLAYS = 'lg-plays';
-
   function setOpen(open) {
     body.classList.toggle('nav-open', open);
     if (toggle) {
@@ -17,10 +16,11 @@
   document.querySelectorAll('[data-close-nav]').forEach(function (el) {
     el.addEventListener('click', function () { setOpen(false); });
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { setOpen(false); closeShare(); }
+  });
   var year = document.querySelector('[data-year]');
   if (year) year.textContent = new Date().getFullYear();
-
   function applyTheme(theme) {
     if (theme === 'light') body.setAttribute('data-theme', 'light');
     else body.removeAttribute('data-theme');
@@ -32,28 +32,71 @@
       applyTheme(body.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
     });
   });
-
+  var sheet = document.getElementById('share-sheet');
+  var hint = document.getElementById('share-hint');
   var pageUrl = location.href.split('#')[0];
-  document.querySelectorAll('[data-share-copy]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(pageUrl).then(function () {
-          btn.setAttribute('title', 'Copiado');
-          setTimeout(function () { btn.setAttribute('title', 'Copiar enlace'); }, 1500);
-        });
-      } else prompt('Copia este enlace:', pageUrl);
-    });
-  });
-  document.querySelectorAll('[data-share-wa]').forEach(function (a) {
-    a.href = 'https://wa.me/?text=' + encodeURIComponent('Mira Link Games: ' + pageUrl);
-  });
-
-  document.querySelectorAll('.brand-logo').forEach(function (el) {
-    if (el.textContent.trim() === 'LG' && !el.querySelector('svg')) {
-      el.innerHTML = '<svg viewBox="0 0 40 40" width="28" height="28"><rect width="40" height="40" rx="10" fill="#f5a623"/><path d="M10 14c0-2 2-4 4-4h12c2 0 4 2 4 4v8c0 2-2 4-4 4H14c-2 0-4-2-4-4v-8z" fill="none" stroke="#111" stroke-width="2"/><circle cx="16" cy="20" r="2.2" fill="#111"/><circle cx="24" cy="20" r="2.2" fill="#111"/></svg>';
+  var shareText = 'Mira Link Games: juegos online en el navegador, sin instalar nada. ';
+  function openShare() {
+    if (!sheet) return;
+    sheet.hidden = false;
+    requestAnimationFrame(function () { sheet.classList.add('is-open'); });
+    body.classList.add('sheet-open');
+  }
+  function closeShare() {
+    if (!sheet) return;
+    sheet.classList.remove('is-open');
+    body.classList.remove('sheet-open');
+    setTimeout(function () { sheet.hidden = true; }, 280);
+    if (hint) { hint.hidden = true; hint.textContent = ''; }
+  }
+  function showHint(msg) {
+    if (!hint) return;
+    hint.hidden = false;
+    hint.textContent = msg;
+  }
+  function copyLink() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(pageUrl).then(function () {
+        showHint('Enlace copiado. Pegalo en Instagram, TikTok o donde quieras.');
+      });
     }
+    prompt('Copia este enlace:', pageUrl);
+    showHint('Copia el enlace y pegalo donde quieras.');
+    return Promise.resolve();
+  }
+  document.querySelectorAll('[data-open-share]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) { e.preventDefault(); openShare(); });
   });
-
+  document.querySelectorAll('[data-share-close]').forEach(function (el) {
+    el.addEventListener('click', closeShare);
+  });
+  if (sheet) {
+    var encoded = encodeURIComponent(shareText + pageUrl);
+    var wa = sheet.querySelector('[data-share="whatsapp"]');
+    var tg = sheet.querySelector('[data-share="telegram"]');
+    var x = sheet.querySelector('[data-share="x"]');
+    var fb = sheet.querySelector('[data-share="facebook"]');
+    if (wa) wa.href = 'https://wa.me/?text=' + encoded;
+    if (tg) tg.href = 'https://t.me/share/url?url=' + encodeURIComponent(pageUrl) + '&text=' + encodeURIComponent(shareText.trim());
+    if (x) x.href = 'https://twitter.com/intent/tweet?text=' + encoded;
+    if (fb) fb.href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(pageUrl);
+    sheet.querySelectorAll('[data-share]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        var kind = el.getAttribute('data-share');
+        if (kind === 'copy' || kind === 'instagram' || kind === 'tiktok') {
+          e.preventDefault();
+          copyLink().then(function () {
+            if (kind === 'instagram') showHint('Enlace copiado. Abre Instagram (historia o mensaje) y pegalo.');
+            if (kind === 'tiktok') showHint('Enlace copiado. Pegalo en un comentario o bio de TikTok.');
+          });
+        } else if (kind === 'native') {
+          e.preventDefault();
+          if (navigator.share) navigator.share({ title: 'Link Games', text: shareText, url: pageUrl }).catch(function () {});
+          else copyLink();
+        }
+      });
+    });
+  }
   var gamesCount = document.getElementById('games-count');
   if (gamesCount) {
     fetch('juegos.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
@@ -63,11 +106,9 @@
       if (total > 0) gamesCount.textContent = String(total);
     }).catch(function () {});
   }
-
   function readJSON(key, fallback) {
     try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
   }
-
   function renderHomeStrips() {
     var recentEl = document.getElementById('home-recent');
     var playedEl = document.getElementById('home-played');
@@ -106,7 +147,6 @@
     }).catch(function () {});
   }
   renderHomeStrips();
-
   document.addEventListener('click', function (e) {
     var play = e.target.closest('[data-play]');
     if (!play) return;
@@ -121,4 +161,15 @@
       localStorage.setItem(KEY_RECENT, JSON.stringify(recent.slice(0, 12)));
     } catch (err) {}
   });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) { entry.target.classList.add('in-view'); io.unobserve(entry.target); }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.game-card, .feature, .mini-card, .hero').forEach(function (el) {
+      el.classList.add('reveal');
+      io.observe(el);
+    });
+  }
 })();
